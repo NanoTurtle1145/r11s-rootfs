@@ -28,6 +28,9 @@ swipe-up task switcher. The fix is a one-line sed; see
 
 ## Virtual keyboard (Arch)
 
+In a Plasma **desktop** session KWin must be told to use it; see
+`arch/kwin-virtual-keyboard.md`.
+
 `/usr/share/plasma/keyboard/layouts/en_US/{main.qml,symbols.qml}` in the overlay
 provide a QWERTY layout with sticky **Ctrl/Alt**, **Tab/Esc**, arrow keys, a
 language-switch key, and an ASCII (half-width) symbols page.
