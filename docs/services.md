@@ -1,0 +1,33 @@
+# Services and scripts
+
+| Unit / script | Purpose |
+|---|---|
+| `r11s-boot-confirm.service` | after a successful Arch boot, resets `/arch-boot-attempts` (fallback logic in the initramfs menu) |
+| `r11s-switch.path` + `-request.service` | watches `/var/lib/r11s/boot-request`, runs `r11s-switch-apply` as root to write `/roots-choice` (used by the GTK switcher) |
+| `r11s-gpu-fault-guard.service` | detects Adreno firmware faults, parks `a512_zap` firmware so the kernel falls back instead of looping |
+| `r11s-gpu-freq.service` | applies GPU frequency/power tuning |
+| `r11s-adsp.service` | boots the ADSP (audio DSP) firmware early |
+| `r11s-bl-bridge.service` | bridges backlight between wled and DSI DCS panel control |
+| `r11s-orientation-guard.service` | keeps the panel orientation sane after resume |
+| `r11s-touch-reset.service` | resets the RMI4 touch controller when it stops reporting |
+| `r11s-usb-reconnect.service` | re-binds the USB gadget (adb/ACM) after boot |
+| `r11s-wifi-powersave.service` | disables WiFi power save (WCN3990 scan/connect stability) |
+| `r11s-fake-hwclock*` | saves/restores system time across reboots (no RTC battery) |
+| `r11s-roots` | CLI: show/set next boot target (`debian`/`arch`) |
+| `r11s-archroot` | enter the Arch rootfs from Debian (`chroot` helper) |
+
+Audio routing needs the ALSA UCM profile in
+`usr/share/alsa/ucm2/conf.d/oppo-r11s/` (included in the Arch overlay).
+
+## KDE Plasma Mobile task switcher (Arch)
+
+`plasma-mobile` 6.8.3 with Qt 6.12 ships a `TaskList.qml` that Qt rejects
+("Type annotations on default parameters are not supported"), which breaks the
+swipe-up task switcher. The fix is a one-line sed; see
+`arch/fix-kwin-task-switcher.sh`.
+
+## Virtual keyboard (Arch)
+
+`/usr/share/plasma/keyboard/layouts/en_US/{main.qml,symbols.qml}` in the overlay
+provide a QWERTY layout with sticky **Ctrl/Alt**, **Tab/Esc**, arrow keys, a
+language-switch key, and an ASCII (half-width) symbols page.
