@@ -1,7 +1,7 @@
 # R11S rootfs (Debian + Arch Linux ARM)
 
 Customization layer for running **Debian 13 (trixie)** and **Arch Linux ARM**
-on the OPPO R11s / R11st (PBEM00, SDM660), sharing one `userdata` partition:
+on the OPPO R11st (R11s series, SDM660), sharing one `userdata` partition:
 
 ```
 userdata (ext4, p69)
