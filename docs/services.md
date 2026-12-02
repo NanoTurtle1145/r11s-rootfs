@@ -51,3 +51,27 @@ cat /sys/class/devfreq/5000000.gpu/governor   # -> performance
 ```
 
 代价是功耗略升；如需省电可改回 `simple_ondemand`（但动画会重新变卡）。
+
+
+## 交换空间（zram）
+
+6GB 物理内存下用 zram（压缩内存盘）比 swapfile 更合适：读写走内存，
+没有闪存磨损，且 zstd 压缩比通常 3-5:1。
+
+```sh
+cp arch/zram-generator.conf /etc/systemd/zram-generator.conf
+cp arch/99-zram.conf /etc/sysctl.d/99-zram.conf
+sysctl --system
+systemctl daemon-reload
+systemctl start systemd-zram-setup@zram0.service
+```
+
+结果（实测）：
+
+```
+/dev/zram0  zstd  4G  →  swapon 4G，prio 100
+压力测试 704MB 内存压到 ~131MB
+vm.swappiness=180（zram 推荐值），vm.page-cluster=0
+```
+
+重启后由 zram-generator 自动创建，无需 enable 单元。
