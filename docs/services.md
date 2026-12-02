@@ -34,3 +34,20 @@ In a Plasma **desktop** session KWin must be told to use it; see
 `/usr/share/plasma/keyboard/layouts/en_US/{main.qml,symbols.qml}` in the overlay
 provide a QWERTY layout with sticky **Ctrl/Alt**, **Tab/Esc**, arrow keys, a
 language-switch key, and an ASCII (half-width) symbols page.
+
+
+## GPU 性能模式
+
+Plasma Mobile / KWin 合成 1080p 画面时，Adreno 512 的 `simple_ondemand` 升频太慢，
+QS 下拉等动画会掉帧（dmesg 里同时伴随 `[dpu] cmdenc kickoff wait ~20-30ms`）。
+
+安装并启用 `arch/gpu-performance.service` 把 GPU 锁在最高档 588MHz：
+
+```sh
+cp arch/gpu-performance.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now gpu-performance.service
+cat /sys/class/devfreq/5000000.gpu/governor   # -> performance
+```
+
+代价是功耗略升；如需省电可改回 `simple_ondemand`（但动画会重新变卡）。

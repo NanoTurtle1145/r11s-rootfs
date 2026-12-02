@@ -1,0 +1,11 @@
+[Unit]
+Description=Force GPU to performance governor
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "echo performance > /sys/class/devfreq/5000000.gpu/governor"
+
+[Install]
+WantedBy=multi-user.target
