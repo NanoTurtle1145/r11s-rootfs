@@ -1,9 +1,18 @@
 #!/bin/sh
-# 把 tty1 变成常驻监控面板（手机屏幕直接看）
+# 把 tty1 变成可交互监控面板（音量键选择，电源键确认）
+dmesg -n 1 2>/dev/null || echo 1 > /proc/sys/kernel/printk 2>/dev/null
 exec </dev/tty1 >/dev/tty1 2>&1
 setterm --blank 0 --powersave off --cursor off 2>/dev/null
 for f in sun12x22.psfu.gz Lat2-Terminus16.psfu.gz; do
   [ -f "/usr/share/kbd/consolefonts/$f" ] && setfont "/usr/share/kbd/consolefonts/$f" 2>/dev/null && break
 done
 chvt 1 2>/dev/null
-exec /usr/local/bin/r11s-mon --ascii
+# 防烧屏：启动时把背光压到 35%
+for d in /sys/class/backlight/*; do
+  [ -w "$d/brightness" ] && mx=$(cat "$d/max_brightness" 2>/dev/null) && \
+    [ "${mx:-0}" -gt 0 ] && echo $((mx * 35 / 100)) > "$d/brightness" 2>/dev/null
+done
+[ -p /run/r11s-keys.fifo ] || mkfifo /run/r11s-keys.fifo
+chmod 666 /run/r11s-keys.fifo 2>/dev/null
+printf "\033[2J\033[H"
+exec python3 /usr/local/bin/r11s-console

@@ -55,3 +55,34 @@ systemctl enable --now r11s-console
 - `setterm --blank 0` 防止控制台自动黑屏
 - 字体优先 `sun12x22`，其次 `Lat2-Terminus16`
 - 想回到登录终端：`systemctl stop r11s-console && systemctl start getty@tty1`
+
+## 手机屏幕交互（音量键 + 电源键）
+
+`r11s-console.py` 让手机屏幕上的面板可操作：
+
+| 按键 | 作用 |
+|---|---|
+| 音量上 / 下 | 移动选中项；调节模式下增大/减小亮度 |
+| 电源键 | 确认；在「亮度」上按一次进入调节，再按退出 |
+| 音量键（确认态） | 取消「再按确认」 |
+
+按钮：`Brightness`（音量键调亮度）、`Refresh`、`RestartOpenList`、
+`Reboot`、`Poweroff`（后两个需要按两次电源键确认）。
+
+安装：
+
+```sh
+install -m755 scripts/r11s-console.py /usr/local/bin/r11s-console
+install -m755 scripts/r11s-console-start /usr/local/bin/r11s-console-start
+cp systemd/logind-r11s-console.conf /etc/systemd/logind.conf.d/10-r11s-console.conf
+systemctl restart systemd-logind
+cp systemd/r11s-console.service /etc/systemd/system/
+systemctl disable --now getty@tty1
+systemctl daemon-reload && systemctl enable --now r11s-console
+```
+
+注意：
+
+- 必须加 logind 配置，否则按电源键会被 `systemd-logind` 直接关机
+- 启动脚本会把背光压到 35% 降低烧屏风险
+- 调试时可通过 FIFO 注入事件：`echo down > /run/r11s-keys.fifo`
