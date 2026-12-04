@@ -311,11 +311,15 @@ def render():
     sys.stdout.flush()
 
 
-def open_inputs():
-    devs = []
+def scan_inputs(devs, opened):
+    """把新出现的 /dev/input/event* 加进来（开机时 udev 可能还没建好节点）"""
     for p in sorted(glob.glob("/dev/input/event*")):
+        if p in opened:
+            continue
         try:
-            devs.append(os.open(p, os.O_RDONLY | os.O_NONBLOCK))
+            fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK)
+            devs.append(fd)
+            opened.add(p)
         except Exception:
             pass
     return devs
@@ -324,7 +328,10 @@ def open_inputs():
 def main():
     sys.stdout.write("\x1b[?25l\x1b[2J")
     sys.stdout.flush()
-    devs = [] if IGNORE_DEV else open_inputs()
+    devs = []
+    opened = set()
+    if not IGNORE_DEV:
+        scan_inputs(devs, opened)
     fifo_fd = None
     fifo_path = "/run/r11s-keys.fifo"
     if os.path.exists(fifo_path):
@@ -333,7 +340,11 @@ def main():
         except Exception:
             fifo_fd = None
     last = 0.0
+    last_scan = time.time()
     while True:
+        if not IGNORE_DEV and time.time() - last_scan > 2:
+            scan_inputs(devs, opened)
+            last_scan = time.time()
         render()
         fds = list(devs)
         if fifo_fd is not None:
