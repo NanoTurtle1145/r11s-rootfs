@@ -65,6 +65,7 @@ fmt_uptime() {
 }
 
 PREV_RX=0; PREV_TX=0; PREV_T=0; PREV_CPU_TOTAL=0; PREV_CPU_IDLE=0; FRAME=0
+CACHE_DISK=""; CACHE_FILES=""
 
 render() {
   local now up_s load mem_total mem_avail mem_cached swap_total swap_free
@@ -109,13 +110,18 @@ render() {
 
   wl_ip=$(ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1)
   wl_sig=$(iw dev wlan0 link 2>/dev/null | sed -n 's/.*signal: \(-\{0,1\}[0-9]*\) dBm.*/\1/p' | head -1)
-  files_n=$(find /srv/http/files -maxdepth 1 -type f 2>/dev/null | wc -l)
-  disk_use=$(df -h / 2>/dev/null | awk 'NR==2{print $3"/"$2" "$5}')
+  # 磁盘/文件数每 5 帧刷新一次
+  if [ -z "$CACHE_DISK" ] || [ $((FRAME % 5)) -eq 0 ]; then
+    CACHE_FILES=$(find /srv/http/files -maxdepth 1 -type f 2>/dev/null | wc -l)
+    CACHE_DISK=$(df -h / 2>/dev/null | awk 'NR==2{print $3"/"$2" "$5}')
+  fi
+  files_n=$CACHE_FILES; disk_use=$CACHE_DISK
 
-  svc_line=""
-  for s in nginx openlist ttyd nezha tunnel; do
-    case "$s" in tunnel) unit=openlist-tunnel ;; nezha) unit=nezha-agent ;; *) unit=$s ;; esac
-    svc_line+="$(badge "$s" "$(systemctl is-active "$unit" 2>/dev/null)") "
+  svc_line=""; local _i=0 _st
+  for _st in $(systemctl is-active nginx openlist ttyd nezha-agent openlist-tunnel 2>/dev/null); do
+    case "$_i" in 0) s=nginx ;; 1) s=openlist ;; 2) s=ttyd ;; 3) s=nezha ;; 4) s=tunnel ;; *) s=svc ;; esac
+    svc_line+="$(badge "$s" "$_st") "
+    _i=$((_i+1))
   done
 
   if [ -r /srv/http/pc-status.json ]; then
