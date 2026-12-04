@@ -35,3 +35,23 @@ REFRESH=5 r11s-mon  # 自定义刷新间隔
 - 切换无头：`systemctl disable --now sddm`（登录管理器停用后不再进 Plasma）
 - 恢复桌面：`systemctl enable --now sddm`
 - 无头后内存占用从 ~3GB 降到 ~900MB
+
+## 手机屏幕直接显示（tty1）
+
+无头模式下可以让手机屏幕常驻显示这个面板：
+
+```sh
+install -m755 scripts/r11s-console-start /usr/local/bin/r11s-console-start
+cp systemd/r11s-console.service /etc/systemd/system/
+systemctl disable --now getty@tty1
+systemctl daemon-reload
+systemctl enable --now r11s-console
+```
+
+说明：
+
+- 使用 `--ascii` 界面（Linux 控制台字体没有中文字形）
+- 启动时 `dmesg -n 1` 屏蔽内核日志刷屏（DPU cmd encoder 报警会撕屏）
+- `setterm --blank 0` 防止控制台自动黑屏
+- 字体优先 `sun12x22`，其次 `Lat2-Terminus16`
+- 想回到登录终端：`systemctl stop r11s-console && systemctl start getty@tty1`

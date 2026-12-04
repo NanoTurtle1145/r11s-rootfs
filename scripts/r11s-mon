@@ -1,34 +1,60 @@
 #!/usr/bin/env bash
 # r11s-mon — R11st 无头服务器 TUI 监控面板
-# 用法: r11s-mon            交互模式(默认 2s 刷新, q 退出, r 立即刷新)
-#       r11s-mon --once     只输出一帧后退出
-#       REFRESH=5 r11s-mon  自定义刷新间隔(秒)
+# 用法:
+#   r11s-mon                 交互模式(2s 刷新, q 退出, r 立即刷新)
+#   r11s-mon --once          只输出一帧后退出
+#   r11s-mon --ascii         纯 ASCII 界面（手机控制台/无中文字体）
+#   r11s-mon --width 80      指定宽度（默认 64）
+#   REFRESH=5 r11s-mon       自定义刷新间隔
 set -u
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 REFRESH="${REFRESH:-2}"
-ONCE=0
-[ "${1:-}" = "--once" ] && ONCE=1
+ONCE=0; ASCII="${R11S_MON_ASCII:-0}"; W="${R11S_MON_WIDTH:-64}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --once) ONCE=1 ;;
+    --ascii) ASCII=1 ;;
+    --width) W="${2:-64}"; shift ;;
+    --width=*) W="${1#*=}" ;;
+  esac
+  shift
+done
+INNER=$((W-2))
 
 R=$'\e[0m'; B=$'\e[1m'; DIM=$'\e[2m'
 GRN=$'\e[32m'; RED=$'\e[31m'; YEL=$'\e[33m'; CYA=$'\e[36m'
-W=64; INNER=$((W-2))
 
-# 画线：左边框 + 文本，再用光标定位画右边框（正确处理中文宽度）
+if [ "$ASCII" = "1" ]; then
+  TL='+'; TR='+'; BL='+'; BR='+'; HZ='-'; VT='|'; MIDL='+'; MIDR='+'
+  BD_ON='*'; BD_OFF='x'
+  T_TITLE='R11st - headless server'
+  L_IP='IP'; L_RX='rx'; L_TX='tx'; L_SIG='sig'; L_CPU='CPU'; L_LOAD='load'
+  L_TEMP='temp'; L_LITTLE='LITTLE'; L_BIG='BIG'; L_MEM='MEM'; L_AVAIL='avail'
+  L_CACHE='cache'; L_SWAP='swap'; L_ZRAM='zram'; L_DISK='DISK'; L_FILES='files'
+  L_SVC='SERVICES'; L_PC='PC'; L_ONLINE='online'; L_OFFLINE='offline'; L_LAT='latency'
+  L_LAST='last'; L_UP='up'; L_HELP='q quit  r refresh  refresh every %ss'
+else
+  TL='╭'; TR='╮'; BL='╰'; BR='╯'; HZ='─'; VT='│'; MIDL='├'; MIDR='┤'
+  BD_ON='●'; BD_OFF='●'
+  T_TITLE='R11st · 无头服务器'
+  L_IP='IP'; L_RX='收'; L_TX='发'; L_SIG='信号'; L_CPU='CPU'; L_LOAD='负载'
+  L_TEMP='温度'; L_LITTLE='小核'; L_BIG='大核'; L_MEM='内存'; L_AVAIL='可用'
+  L_CACHE='缓存'; L_SWAP='swap'; L_ZRAM='zram'; L_DISK='磁盘'; L_FILES='文件'
+  L_SVC='服务'; L_PC='PC'; L_ONLINE='在线'; L_OFFLINE='离线'; L_LAT='延迟'
+  L_LAST='最后'; L_UP='up'; L_HELP='q 退出 · r 刷新 · 每 %ss 自动刷新'
+fi
+
+hrule() { local l=$1 r=$2; printf '%s%s%s%s%s\n' "$CYA" "$l" "$(printf -- "${HZ}%.0s" $(seq 1 $INNER))" "$r" "$R"; }
 pline() {
   local text="$1" plain w pad
   plain=$(printf '%s' "$text" | sed $'s/\x1b\\[[0-9;]*m//g')
   w=$(printf '%s' "$plain" | wc -L)
-  if [ "$w" -gt "$INNER" ]; then text="$plain"; w="$INNER"; pad=0
-  else pad=$((INNER-w)); fi
-  printf '%s│%s%s%*s%s│%s\e[K\n' "$CYA" "$R" "$text" "$pad" "" "$CYA" "$R"
+  if [ "$w" -gt "$INNER" ]; then text="$plain"; pad=0; else pad=$((INNER-w)); fi
+  printf '%s%s%s%s%*s%s%s%s\n' "$CYA" "$VT" "$R" "$text" "$pad" "" "$CYA" "$VT" "$R"
 }
-topline() { printf '%s╭%s╮%s\e[K\n' "$CYA" "$(printf '─%.0s' $(seq 1 $INNER))" "$R"; }
-midline() { printf '%s├%s┤%s\e[K\n' "$CYA" "$(printf '─%.0s' $(seq 1 $INNER))" "$R"; }
-botline() { printf '%s╰%s╯%s\e[K\n' "$CYA" "$(printf '─%.0s' $(seq 1 $INNER))" "$R"; }
-
 badge() {
-  if [ "$2" = "active" ]; then printf '%s●%s %s' "$GRN" "$R" "$1"
-  else printf '%s●%s %s' "$RED" "$R" "$1"; fi
+  if [ "$2" = "active" ]; then printf '%s%s%s %s' "$GRN" "$BD_ON" "$R" "$1"
+  else printf '%s%s%s %s' "$RED" "$BD_OFF" "$R" "$1"; fi
 }
 fmt_uptime() {
   local s=$1 d h m
@@ -38,23 +64,20 @@ fmt_uptime() {
   else printf '%dm%02ds' "$m" "$((s%60))"; fi
 }
 
-PREV_RX=0; PREV_TX=0; PREV_T=0; FRAME=0
-PREV_CPU_TOTAL=0; PREV_CPU_IDLE=0
+PREV_RX=0; PREV_TX=0; PREV_T=0; PREV_CPU_TOTAL=0; PREV_CPU_IDLE=0; FRAME=0
 
 render() {
   local now up_s load mem_total mem_avail mem_cached swap_total swap_free
   local z_used z_orig freq_l freq_b gov_l gov_b temp
   local rx tx dt rate_rx rate_tx t wl_ip wl_sig files_n disk_use
   local svc_line s pc_icon h pc_lat pc_on pc_last
-  local cpu_total cpu_idle cpu_busy
-  local c1 c2 c3 c4 c5 c6 c7 c8 c9 c10
+  local cpu_total cpu_idle cpu_busy c1 c2 c3 c4 c5 c6 c7 c8 c9 c10
 
   now=$(date '+%F %T')
   h=$(uname -n 2>/dev/null || cat /proc/sys/kernel/hostname)
   up_s=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)
   load=$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)
 
-  # CPU 使用率（/proc/stat 差值）
   read -r c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 < <(awk '/^cpu /{print $2,$3,$4,$5,$6,$7,$8,$9,$10,$11}' /proc/stat)
   cpu_idle=$(( ${c4:-0} + ${c5:-0} ))
   cpu_total=$(( ${c1:-0}+${c2:-0}+${c3:-0}+${c4:-0}+${c5:-0}+${c6:-0}+${c7:-0}+${c8:-0}+${c9:-0}+${c10:-0} ))
@@ -67,7 +90,6 @@ render() {
     /^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^Cached:/{c=$2}
     /^SwapTotal:/{st=$2} /^SwapFree:/{sf=$2}
     END{printf "%d %d %d %d %d", t/1024, a/1024, c/1024, st/1024, sf/1024}' /proc/meminfo)"
-
   read -r z_used z_orig <<<"$(awk '{printf "%.0f %.0f", $3/1048576, $1/1048576}' /sys/block/zram0/mm_stat 2>/dev/null || echo "0 0")"
 
   freq_l=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 0)
@@ -87,13 +109,12 @@ render() {
 
   wl_ip=$(ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1)
   wl_sig=$(iw dev wlan0 link 2>/dev/null | sed -n 's/.*signal: \(-\{0,1\}[0-9]*\) dBm.*/\1/p' | head -1)
-
   files_n=$(find /srv/http/files -maxdepth 1 -type f 2>/dev/null | wc -l)
   disk_use=$(df -h / 2>/dev/null | awk 'NR==2{print $3"/"$2" "$5}')
 
   svc_line=""
   for s in nginx openlist ttyd nezha tunnel; do
-    case "$s" in tunnel) unit=openlist-tunnel ;; *) unit=$s ;; esac
+    case "$s" in tunnel) unit=openlist-tunnel ;; nezha) unit=nezha-agent ;; *) unit=$s ;; esac
     svc_line+="$(badge "$s" "$(systemctl is-active "$unit" 2>/dev/null)") "
   done
 
@@ -102,31 +123,31 @@ render() {
     pc_lat=$(sed -n 's/.*"latency_ms": *\([0-9.]*\).*/\1/p' /srv/http/pc-status.json)
     pc_last=$(sed -n 's/.*"last_seen": *\([0-9]*\).*/\1/p' /srv/http/pc-status.json)
     if [ "$pc_on" = "true" ]; then
-      pc_icon="${GRN}●${R} 在线  ${DIM}延迟${R} ${pc_lat:---} ms"
+      pc_icon="${GRN}${BD_ON}${R} ${L_ONLINE}  ${DIM}${L_LAT}${R} ${pc_lat:---} ms"
     else
-      pc_icon="${RED}●${R} 离线  ${DIM}最后${R} $(date -d "@${pc_last:-0}" '+%m-%d %H:%M' 2>/dev/null || echo '-')"
+      pc_icon="${RED}${BD_OFF}${R} ${L_OFFLINE}  ${DIM}${L_LAST}${R} $(date -d "@${pc_last:-0}" '+%m-%d %H:%M' 2>/dev/null || echo '-')"
     fi
   else
-    pc_icon="${YEL}●${R} 未知"
+    pc_icon="${YEL}?${R} unknown"
   fi
 
   FRAME=$((FRAME+1)); printf '\e[H'
-  topline
-  pline "${B}R11st${R} ${DIM}· headless server${R}         ${DIM}${now}${R}"
-  pline "${DIM}${h}${R} ${DIM}·${R} $(uname -r) ${DIM}·${R} up $(fmt_uptime "$up_s")"
-  pline "${DIM}IP${R} ${wl_ip:-无}   ${DIM}收${R} ${rate_rx}K/s ${DIM}发${R} ${rate_tx}K/s   ${DIM}信号${R} ${wl_sig:-?} dBm"
-  midline
-  pline "${DIM}CPU${R} ${YEL}$([ "$FRAME" -gt 1 ] && echo "${cpu_busy}%" || echo "—")${R}  ${DIM}load${R} ${load}  ${DIM}温度${R} ${temp}°C"
-  pline "${DIM}    小核${R} $((freq_l/1000)) MHz ${DIM}大核${R} $((freq_b/1000)) MHz ${DIM}(${gov_l}/${gov_b})${R}"
-  pline "${DIM}MEM${R} $((mem_total-mem_avail))/${mem_total} MB ${DIM}可用${R} ${mem_avail} MB ${DIM}缓存${R} ${mem_cached} MB"
-  pline "${DIM}    swap${R} $((swap_total-swap_free))/${swap_total} MB ${DIM}zram${R} ${z_used}MB/${z_orig}MB"
-  pline "${DIM}DISK${R} ${disk_use}   ${DIM}文件${R} ${files_n} 个"
-  midline
-  pline "${DIM}服务${R} ${svc_line}"
-  pline "${DIM}PC${R}  ${pc_icon}"
-  midline
-  pline "${DIM}q 退出 · r 刷新 · 每 ${REFRESH}s 自动刷新${R}"
-  botline
+  hrule "$TL" "$TR"
+  pline "${B}${T_TITLE}${R}      ${DIM}${now}${R}"
+  pline "${DIM}${h}${R} ${DIM}-${R} $(uname -r) ${DIM}-${R} ${L_UP} $(fmt_uptime "$up_s")"
+  pline "${DIM}${L_IP}${R} ${wl_ip:-none}  ${DIM}${L_RX}${R} ${rate_rx}K/s ${DIM}${L_TX}${R} ${rate_tx}K/s  ${DIM}${L_SIG}${R} ${wl_sig:-?} dBm"
+  hrule "$MIDL" "$MIDR"
+  pline "${DIM}${L_CPU}${R} ${YEL}$([ "$FRAME" -gt 1 ] && echo "${cpu_busy}%" || echo "--")${R}  ${DIM}${L_LOAD}${R} ${load}  ${DIM}${L_TEMP}${R} ${temp}C"
+  pline "${DIM}${L_LITTLE}${R} $((freq_l/1000)) MHz ${DIM}${L_BIG}${R} $((freq_b/1000)) MHz ${DIM}(${gov_l}/${gov_b})${R}"
+  pline "${DIM}${L_MEM}${R} $((mem_total-mem_avail))/${mem_total} MB ${DIM}${L_AVAIL}${R} ${mem_avail} MB ${DIM}${L_CACHE}${R} ${mem_cached} MB"
+  pline "${DIM}${L_SWAP}${R} $((swap_total-swap_free))/${swap_total} MB ${DIM}${L_ZRAM}${R} ${z_used}MB/${z_orig}MB"
+  pline "${DIM}${L_DISK}${R} ${disk_use}  ${DIM}${L_FILES}${R} ${files_n}"
+  hrule "$MIDL" "$MIDR"
+  pline "${DIM}${L_SVC}${R} ${svc_line}"
+  pline "${DIM}${L_PC}${R}  ${pc_icon}"
+  hrule "$MIDL" "$MIDR"
+  pline "$(printf "$L_HELP" "$REFRESH")"
+  hrule "$BL" "$BR"
 }
 
 if [ "$ONCE" = 1 ]; then render; exit 0; fi
@@ -140,6 +161,6 @@ while :; do
   if [ "$rc" -eq 0 ]; then
     case "$key" in q|Q) break ;; esac
   elif [ "$rc" -ne 142 ]; then
-    break   # stdin 关闭/非交互，避免死循环
+    break
   fi
 done

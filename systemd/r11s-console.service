@@ -1,0 +1,16 @@
+[Unit]
+Description=R11st TUI dashboard on tty1
+After=multi-user.target
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+Environment=TERM=linux
+ExecStart=/usr/local/bin/r11s-console-start
+Restart=always
+RestartSec=5
+TimeoutStopSec=3
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target
