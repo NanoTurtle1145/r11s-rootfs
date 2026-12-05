@@ -86,3 +86,12 @@ systemctl daemon-reload && systemctl enable --now r11s-console
 - 必须加 logind 配置，否则按电源键会被 `systemd-logind` 直接关机
 - 启动脚本会把背光压到 35% 降低烧屏风险
 - 调试时可通过 FIFO 注入事件：`echo down > /run/r11s-keys.fifo`
+
+## 主页（Material 3 Expressive）
+
+`website/index.html` 是 r11s.nanoturtle.cn 的主页，M3E 深色主题：
+
+- 色板由本地 `md3e` skill 的 `generate_theme.py` 生成（seed `#7C4DFF`）
+- 形状、动效、surfaceContainer 分层按 M3E 规范
+- 内嵌哪吒监控 iframe（同站点 cookie，可直接登录）
+- 状态卡读取 `/pc-status.json` 显示 911plus 在线/延迟
