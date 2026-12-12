@@ -1,0 +1,17 @@
+[Unit]
+Description=ttyd web terminal (normal user shell)
+After=network.target
+
+[Service]
+User=maoist
+Group=maoist
+WorkingDirectory=/home/maoist
+Environment=HOME=/home/maoist
+Environment=USER=maoist
+Environment=SHELL=/bin/bash
+ExecStart=/usr/bin/ttyd -i 127.0.0.1 -p 7681 -b /terminal/ -c admin:r11stty -W /bin/bash -l
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
