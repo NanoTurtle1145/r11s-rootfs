@@ -19,6 +19,28 @@ import time
 REFRESH = float(os.environ.get("REFRESH", "2"))
 IGNORE_DEV = os.environ.get("R11S_IGNORE_DEV", "0") == "1"
 W = int(os.environ.get("R11S_MON_WIDTH", "80"))
+
+
+def _term_size():
+    for args in (["stty", "size"],):
+        try:
+            with open("/dev/tty1", "rb") as tty:
+                out = subprocess.run(args, stdin=tty, capture_output=True,
+                                     text=True, timeout=2).stdout.split()
+            if len(out) == 2:
+                return int(out[1]), int(out[0])   # cols, rows
+        except Exception:
+            pass
+    try:
+        sz = os.get_terminal_size()
+        return sz.columns, sz.lines
+    except OSError:
+        return 80, 24
+
+
+COLS, ROWS = _term_size()
+if COLS > 2:
+    W = min(W, COLS - 2)
 INNER = W - 2
 
 KEY_VOLUMEDOWN = 114
@@ -307,7 +329,11 @@ def render():
         hint = "VOL+/- move, POWER select"
     lines.append(row(DIM + hint + R))
     lines.append(hline("+", "-", "+"))
-    sys.stdout.write("\x1b[H" + "\n".join(lines) + "\x1b[K\n")
+    tty_out = os.isatty(1)
+    padx = max(0, (COLS - W) // 2) if tty_out else 0
+    pady = max(0, (ROWS - len(lines)) // 2) if tty_out else 0
+    body = [" " * padx + l for l in lines]
+    sys.stdout.write("\x1b[H" + "\n" * pady + "\n".join(body) + "\x1b[J\n")
     sys.stdout.flush()
 
 

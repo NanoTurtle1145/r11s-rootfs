@@ -19,7 +19,13 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+SIZE=$(stty size < /dev/tty1 2>/dev/null || true)
+COLS=${SIZE#* }; ROWS=${SIZE% *}
+case "$COLS" in ''|*[!0-9]*) COLS=0 ;; esac
+case "$ROWS" in ''|*[!0-9]*) ROWS=0 ;; esac
+if [ "$COLS" -gt 0 ]; then W=$((COLS - 2)); [ "$W" -gt 90 ] && W=90; fi
 INNER=$((W-2))
+PADX=0
 
 R=$'\e[0m'; B=$'\e[1m'; DIM=$'\e[2m'
 GRN=$'\e[32m'; RED=$'\e[31m'; YEL=$'\e[33m'; CYA=$'\e[36m'
@@ -44,13 +50,13 @@ else
   L_LAST='最后'; L_UP='up'; L_HELP='q 退出 · r 刷新 · 每 %ss 自动刷新'
 fi
 
-hrule() { local l=$1 r=$2; printf '%s%s%s%s%s\n' "$CYA" "$l" "$(printf -- "${HZ}%.0s" $(seq 1 $INNER))" "$r" "$R"; }
+hrule() { local l=$1 r=$2; printf '%*s%s%s%s%s%s\n' "$PADX" "" "$CYA" "$l" "$(printf -- "${HZ}%.0s" $(seq 1 $INNER))" "$r" "$R"; }
 pline() {
   local text="$1" plain w pad
   plain=$(printf '%s' "$text" | sed $'s/\x1b\\[[0-9;]*m//g')
   w=$(printf '%s' "$plain" | wc -L)
   if [ "$w" -gt "$INNER" ]; then text="$plain"; pad=0; else pad=$((INNER-w)); fi
-  printf '%s%s%s%s%*s%s%s%s\n' "$CYA" "$VT" "$R" "$text" "$pad" "" "$CYA" "$VT" "$R"
+  printf '%*s%s%s%s%s%*s%s%s%s\n' "$PADX" "" "$CYA" "$VT" "$R" "$text" "$pad" "" "$CYA" "$VT" "$R"
 }
 badge() {
   if [ "$2" = "active" ]; then printf '%s%s%s %s' "$GRN" "$BD_ON" "$R" "$1"
@@ -137,7 +143,13 @@ render() {
     pc_icon="${YEL}?${R} unknown"
   fi
 
-  FRAME=$((FRAME+1)); printf '\e[H'
+  FRAME=$((FRAME+1))
+  local padx=0 pady=0 lines=17 _i
+  if [ -t 1 ] && [ "$COLS" -gt "$W" ] 2>/dev/null; then padx=$(( (COLS - W) / 2 )); fi
+  if [ -t 1 ] && [ "$ROWS" -gt "$lines" ] 2>/dev/null; then pady=$(( (ROWS - lines) / 2 )); fi
+  PADX=$padx
+  printf '\e[H'
+  _i=0; while [ "$_i" -lt "$pady" ]; do printf '\n'; _i=$((_i+1)); done
   hrule "$TL" "$TR"
   pline "${B}${T_TITLE}${R}      ${DIM}${now}${R}"
   pline "${DIM}${h}${R} ${DIM}-${R} $(uname -r) ${DIM}-${R} ${L_UP} $(fmt_uptime "$up_s")"
@@ -154,6 +166,7 @@ render() {
   hrule "$MIDL" "$MIDR"
   pline "$(printf "$L_HELP" "$REFRESH")"
   hrule "$BL" "$BR"
+  printf '\e[J'
 }
 
 if [ "$ONCE" = 1 ]; then render; exit 0; fi

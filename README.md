@@ -18,7 +18,8 @@ running system.
 
 Companion repositories:
 
-- [r11s-kernel](https://github.com/NanoTurtle1145/r11s-kernel) — mainline kernel
+- [r11s-kernel](https://github.com/NanoTurtle1145/r11s-kernel) — mainline kernel (full [hardware support matrix](https://github.com/NanoTurtle1145/r11s-kernel#hardware-support))
+- [r11s-uefi](https://github.com/NanoTurtle1145/r11s-uefi) — edk2-msm UEFI firmware port (full 6 GB RAM)
 - [r11s-dualboot](https://github.com/NanoTurtle1145/r11s-dualboot) — boot menu,
   UEFI (edk2-msm) fixes, boot-system switcher
 
@@ -77,7 +78,7 @@ and flash the boot image / set up the boot menu per
 ## Notes
 
 - Both rootfs must carry the **same kernel module tree**
-  (`/usr/lib/modules/7.2.3-sdm660-Nan5heng`); the boot menu shares one kernel.
+  (`/usr/lib/modules/7.2.3-sdm660-NanoTurtle`); the boot menu shares one kernel.
 - `/roots-choice` and `/arch-boot-attempts` live on the userdata root, outside
   both rootfs trees.
 - The full running Debian rootfs is ~17 GB and Arch ~9 GB; publishing them as
